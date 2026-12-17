@@ -7,7 +7,7 @@ Histórico de precios de combustible por estación en Chile, con API y mapa.
 - [x] Hito 1: ingesta de la respuesta cruda
 - [x] Hito 2: normalizador y esquema ([docs/esquema.md](docs/esquema.md))
 - [x] Hito 3: ingesta programada (GitHub Actions)
-- [ ] Hito 4: API de consulta (FastAPI)
+- [x] Hito 4: API de consulta (FastAPI)
 - [ ] Hito 5: mapa
 - [ ] Hito 6: histórico visible
 
@@ -46,6 +46,28 @@ python src/normalizador.py
 Y para correr los tests: `pip install -r requirements-dev.txt` y luego `pytest`.
 
 La hora del nombre del archivo está en UTC, y el nombre indica la fuente usada (`cne` o `bencinaenlinea`).
+
+## API de consulta
+
+Con la base ya armada (`python src/normalizador.py`):
+
+```bash
+uvicorn api:app --app-dir src --reload
+```
+
+Abre http://127.0.0.1:8000/docs para probar los endpoints:
+
+| Endpoint | Qué devuelve |
+|---|---|
+| `GET /estaciones/cercanas?lat=-33.45&lon=-70.66&radio_km=3&combustible=93` | Estaciones en el radio; con combustible, de más barata a más cara |
+| `GET /comunas/{comuna}/precios` | Estaciones de la comuna y mínimo/promedio/máximo por combustible |
+| `GET /estaciones/{id}` | Detalle y precios vigentes (`id` como `cne:ab1510101`) |
+| `GET /estaciones/{id}/historial` | Cada cambio de precio en el tiempo |
+| `GET /calidad` | Datos rechazados en la última ingesta, por motivo |
+
+Combustibles: `93`, `95`, `97`, `DI` (diésel), `KE` (kerosene), `GLP`, `GNC`.
+Atención: `asistido` o `autoservicio`. Solo se muestran las estaciones de la
+fuente más reciente (CNE o Bencina en Línea), para no repetir bencineras.
 
 ## Ingesta automática (GitHub Actions)
 
