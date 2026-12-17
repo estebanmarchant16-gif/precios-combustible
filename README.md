@@ -8,7 +8,7 @@ Histórico de precios de combustible por estación en Chile, con API y mapa.
 - [x] Hito 2: normalizador y esquema ([docs/esquema.md](docs/esquema.md))
 - [x] Hito 3: ingesta programada (GitHub Actions)
 - [x] Hito 4: API de consulta (FastAPI)
-- [ ] Hito 5: mapa
+- [x] Hito 5: mapa
 - [ ] Hito 6: histórico visible
 
 ## Correrlo localmente
@@ -55,7 +55,11 @@ Con la base ya armada (`python src/normalizador.py`):
 uvicorn api:app --app-dir src --reload
 ```
 
-Abre http://127.0.0.1:8000/docs para probar los endpoints:
+Abre http://127.0.0.1:8000/mapa para ver el mapa, o http://127.0.0.1:8000/docs para probar los endpoints.
+
+El mapa colorea cada estación de verde (más barata) a rojo (más cara) entre las que se ven en pantalla, y marca con borde punteado y ⚠️ los precios informados hace más de 14 días.
+
+Endpoints:
 
 | Endpoint | Qué devuelve |
 |---|---|

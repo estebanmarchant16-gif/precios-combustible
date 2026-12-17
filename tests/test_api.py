@@ -110,3 +110,11 @@ def test_calidad_agrupa_rechazos_por_motivo(cliente):
     motivos = {m["motivo"]: m["cantidad"] for m in r.json()["rechazos_por_motivo"]}
     assert motivos["precio fuera de rango (500-3000 $/L)"] == 1
     assert r.json()["ultima_ingesta"]["archivo"] == "estaciones_cne_2026-12-17_0300.json"
+
+
+def test_mapa_se_sirve_con_atribucion(cliente):
+    r = cliente.get("/mapa")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    assert "Comisión Nacional de Energía" in r.text
+    assert "/estaciones/cercanas" in r.text

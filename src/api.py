@@ -11,6 +11,7 @@ Uso:
 
 Endpoints:
     GET /                                   información y fuente de los datos
+    GET /mapa                               mapa interactivo (hito 5)
     GET /estaciones/cercanas                estaciones cerca de un punto
     GET /comunas/{comuna}/precios           precios en una comuna
     GET /estaciones/{id}                    detalle y precios actuales
@@ -26,12 +27,14 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 
 RAIZ_REPO = Path(__file__).resolve().parent.parent
 
 # La ruta de la base se puede cambiar con la variable de entorno RUTA_BD
 # (los tests la usan para apuntar a una base de prueba).
 RUTA_BD_POR_DEFECTO = RAIZ_REPO / "data" / "precios.sqlite"
+RUTA_MAPA = Path(__file__).resolve().parent / "static" / "mapa.html"
 
 ATRIBUCION = (
     "Datos de la Comisión Nacional de Energía (CNE) de Chile, obtenidos de "
@@ -160,10 +163,17 @@ def inicio(bd: sqlite3.Connection = Depends(obtener_bd)):
     ).fetchone()
     return {
         "nombre": app.title,
+        "mapa": "/mapa",
         "documentacion": "/docs",
         "fuente_de_datos": ATRIBUCION,
         "ultima_actualizacion": dict(ultima) if ultima else None,
     }
+
+
+@app.get("/mapa", summary="Mapa interactivo", include_in_schema=False)
+def mapa():
+    """Página con el mapa. Es un HTML fijo que consulta /estaciones/cercanas."""
+    return FileResponse(RUTA_MAPA, media_type="text/html")
 
 
 @app.get("/estaciones/cercanas", summary="Estaciones cerca de un punto")
