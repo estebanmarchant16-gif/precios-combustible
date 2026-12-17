@@ -1,0 +1,4 @@
+# Configuración de pytest: permite importar los módulos de src/ en los tests.
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

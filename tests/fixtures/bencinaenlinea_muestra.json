@@ -1,0 +1,14 @@
+{
+  "data": [
+    {
+      "id": 29, "marca": 5, "direccion": "Vivar 402",
+      "latitud": "-20.2133", "longitud": "-70.1485",
+      "region": "Tarapacá", "comuna": "Iquique",
+      "combustibles": [
+        {"nombre_corto": "93",  "precio": "1620.000", "unidad_cobro": "$/L", "precio_fecha": "2026-12-03 08:23:12", "tipo_atencion_nombre": "AutoServicio"},
+        {"nombre_corto": "A93", "precio": "1612.000", "unidad_cobro": "$/L", "precio_fecha": "2026-12-03 08:23:12", "tipo_atencion_nombre": "Asistido"},
+        {"nombre_corto": "93",  "precio": "1620.000", "unidad_cobro": "$/L", "precio_fecha": "2026-12-03 08:23:12", "tipo_atencion_nombre": "AutoServicio"}
+      ]
+    }
+  ]
+}

@@ -5,7 +5,7 @@ Histórico de precios de combustible por estación en Chile, con API y mapa.
 ## Estado
 
 - [x] Hito 1: ingesta de la respuesta cruda
-- [ ] Hito 2: normalizador y esquema
+- [x] Hito 2: normalizador y esquema ([docs/esquema.md](docs/esquema.md))
 - [ ] Hito 3: ingesta programada (GitHub Actions)
 - [ ] Hito 4: API de consulta (FastAPI)
 - [ ] Hito 5: mapa
@@ -36,6 +36,14 @@ Si todo sale bien, verás algo como:
 ```
 OK: <N> estaciones de 'cne' guardadas en data/raw/estaciones_cne_2026-12-17_0145.json (<tamaño> KB)
 ```
+
+Luego, para pasar los crudos a la base SQLite (`data/precios.sqlite`):
+
+```bash
+python src/normalizador.py
+```
+
+Y para correr los tests: `pip install -r requirements-dev.txt` y luego `pytest`.
 
 La hora del nombre del archivo está en UTC, y el nombre indica la fuente usada (`cne` o `bencinaenlinea`).
 
