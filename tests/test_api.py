@@ -118,3 +118,39 @@ def test_mapa_se_sirve_con_atribucion(cliente):
     assert r.headers["content-type"].startswith("text/html")
     assert "Comisión Nacional de Energía" in r.text
     assert "/estaciones/cercanas" in r.text
+
+
+def test_historial_de_comuna_un_punto_por_dia(cliente):
+    r = cliente.get("/comunas/santiago/historial", params={"combustible": "93", "atencion": "asistido"})
+    assert r.status_code == 200
+    # Las dos descargas de prueba son del mismo día: un solo punto, con
+    # los precios vigentes al final del día (1.570 y 1.500).
+    assert r.json()["serie"] == [{"dia": "2026-12-17", "estaciones": 2,
+                                  "minimo": 1500.0, "promedio": 1535.0, "maximo": 1570.0}]
+
+
+def test_historial_de_comuna_requiere_combustible(cliente):
+    assert cliente.get("/comunas/santiago/historial").status_code == 422
+
+
+def test_historial_de_comuna_arrastra_precios_sin_cambio(cliente, tmp_path):
+    # Al día siguiente solo cambia la estación barata (1.500 -> 1.490).
+    # La otra sigue en 1.570 aunque no tenga fila nueva en la base.
+    import os
+    datos = json.loads((FIXTURES / "cne_muestra.json").read_text(encoding="utf-8"))
+    datos[0]["precios"]["93"]["precio"] = "1570.000"
+    datos.append({"codigo": "aa0000004", "distribuidor": {}, "precios": {"93": {
+        "unidad_cobro": "$/L", "precio": "1490.000", "tipo_atencion": "Asistido"}},
+        "ubicacion": {"nombre_comuna": "Santiago", "latitud": "-33.46", "longitud": "-70.65"}})
+    ruta = tmp_path / "estaciones_cne_2026-12-18_1100.json"
+    ruta.write_text(json.dumps(datos), encoding="utf-8")
+    bd = normalizador.abrir_bd(Path(os.environ["RUTA_BD"]))
+    normalizador.procesar_archivo(bd, ruta)
+    bd.close()
+
+    serie = cliente.get("/comunas/santiago/historial",
+                        params={"combustible": "93", "atencion": "asistido"}).json()["serie"]
+    assert [(p["dia"], p["minimo"], p["maximo"]) for p in serie] == [
+        ("2026-12-17", 1500.0, 1570.0),
+        ("2026-12-18", 1490.0, 1570.0),
+    ]

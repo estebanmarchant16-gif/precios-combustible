@@ -14,6 +14,7 @@ Endpoints:
     GET /mapa                               mapa interactivo (hito 5)
     GET /estaciones/cercanas                estaciones cerca de un punto
     GET /comunas/{comuna}/precios           precios en una comuna
+    GET /comunas/{comuna}/historial         mínimo/promedio/máximo por día
     GET /estaciones/{id}                    detalle y precios actuales
     GET /estaciones/{id}/historial          cambios de precio en el tiempo
     GET /calidad                            datos rechazados, por motivo
@@ -260,6 +261,74 @@ def precios_por_comuna(
         "comuna": filas[0]["comuna"],
         "resumen": resumen,
         "estaciones": estaciones,
+        "fuente_de_datos": ATRIBUCION,
+    }
+
+
+@app.get("/comunas/{comuna}/historial", summary="Evolución de precios en una comuna")
+def historial_comuna(
+    comuna: str,
+    combustible: Combustible = Query(..., description="Combustible a graficar"),
+    atencion: Atencion | None = None,
+    bd: sqlite3.Connection = Depends(obtener_bd),
+):
+    """Mínimo, promedio y máximo del combustible en la comuna, un punto por día.
+
+    Como solo guardamos los CAMBIOS de precio, para cada día reconstruimos
+    el precio vigente de cada estación: el último cambio visto hasta la
+    última descarga de ese día.
+    """
+    fuente = fuente_vigente(bd)
+    buscada = sin_tildes(comuna)
+    estaciones = [
+        f for f in bd.execute("SELECT id, comuna FROM estaciones WHERE fuente = ?", (fuente,))
+        if sin_tildes(f["comuna"]) == buscada
+    ]
+    if not estaciones:
+        raise HTTPException(404, f"No hay estaciones en la comuna '{comuna}'")
+    ids = [f["id"] for f in estaciones]
+
+    # Último momento de descarga de cada día (en UTC) para la fuente vigente.
+    cortes = bd.execute(
+        """SELECT substr(observado_en, 1, 10) AS dia, MAX(observado_en) AS corte
+           FROM ingestas WHERE fuente = ? GROUP BY dia ORDER BY dia""",
+        (fuente,),
+    ).fetchall()
+
+    marcas = ",".join("?" * len(ids))
+    sql = f"""SELECT estacion_id, atencion, precio, observado_en FROM precios
+              WHERE estacion_id IN ({marcas}) AND combustible = ?"""
+    parametros: list = [*ids, combustible]
+    if atencion:
+        sql += " AND atencion = ?"
+        parametros.append(atencion)
+    cambios = bd.execute(sql + " ORDER BY observado_en, id", parametros).fetchall()
+
+    # Recorremos los cambios en orden y, en cada corte diario, tomamos una
+    # "foto" de los precios vigentes.
+    vigentes: dict[tuple, float] = {}
+    serie = []
+    i = 0
+    for corte in cortes:
+        while i < len(cambios) and cambios[i]["observado_en"] <= corte["corte"]:
+            c = cambios[i]
+            vigentes[(c["estacion_id"], c["atencion"])] = c["precio"]
+            i += 1
+        if vigentes:
+            valores = list(vigentes.values())
+            serie.append({
+                "dia": corte["dia"],
+                "estaciones": len(valores),
+                "minimo": min(valores),
+                "promedio": round(sum(valores) / len(valores), 1),
+                "maximo": max(valores),
+            })
+
+    return {
+        "comuna": estaciones[0]["comuna"],
+        "combustible": combustible,
+        "atencion": atencion,
+        "serie": serie,
         "fuente_de_datos": ATRIBUCION,
     }
 
