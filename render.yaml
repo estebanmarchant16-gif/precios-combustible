@@ -1,0 +1,19 @@
+# Configuración para publicar la API y el mapa en Render (plan gratuito).
+# Render lee este archivo al crear el servicio desde el repo ("Blueprint").
+#
+# Cómo se mantienen frescos los datos: GitHub Actions hace commit de cada
+# descarga en main; Render redepliega con cada commit, y en el build se
+# reconstruye la base SQLite a partir de todos los crudos de data/raw/.
+services:
+  - type: web
+    name: precios-combustible
+    runtime: python
+    plan: free
+    branch: main
+    autoDeploy: true
+    buildCommand: pip install -r requirements.txt && python src/normalizador.py
+    startCommand: uvicorn api:app --app-dir src --host 0.0.0.0 --port $PORT
+    healthCheckPath: /info
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"

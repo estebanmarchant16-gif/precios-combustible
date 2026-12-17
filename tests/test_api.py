@@ -48,7 +48,7 @@ def cliente(tmp_path, monkeypatch):
 
 
 def test_inicio_muestra_la_fuente(cliente):
-    r = cliente.get("/")
+    r = cliente.get("/info")
     assert r.status_code == 200
     assert "Comisión Nacional de Energía" in r.json()["fuente_de_datos"]
     assert r.json()["ultima_actualizacion"]["fuente"] == "cne"
@@ -154,3 +154,9 @@ def test_historial_de_comuna_arrastra_precios_sin_cambio(cliente, tmp_path):
         ("2026-12-17", 1500.0, 1570.0),
         ("2026-12-18", 1490.0, 1570.0),
     ]
+
+
+def test_raiz_redirige_al_mapa(cliente):
+    r = cliente.get("/", follow_redirects=False)
+    assert r.status_code in (302, 307)
+    assert r.headers["location"] == "/mapa"

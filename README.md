@@ -55,7 +55,7 @@ Con la base ya armada (`python src/normalizador.py`):
 uvicorn api:app --app-dir src --reload
 ```
 
-Abre http://127.0.0.1:8000/mapa para ver el mapa, o http://127.0.0.1:8000/docs para probar los endpoints.
+Abre http://127.0.0.1:8000 (te lleva al mapa), o http://127.0.0.1:8000/docs para probar los endpoints.
 
 El mapa colorea cada estación de verde (más barata) a rojo (más cara) entre las que se ven en pantalla, y marca con borde punteado y ⚠️ los precios informados hace más de 14 días.
 Al hacer clic en una estación (o en "📈 Ver historial") se abren dos gráficos:
@@ -66,6 +66,7 @@ Endpoints:
 
 | Endpoint | Qué devuelve |
 |---|---|
+| `GET /info` | Información de la API y fecha de la última descarga |
 | `GET /estaciones/cercanas?lat=-33.45&lon=-70.66&radio_km=3&combustible=93` | Estaciones en el radio; con combustible, de más barata a más cara |
 | `GET /comunas/{comuna}/precios` | Estaciones de la comuna y mínimo/promedio/máximo por combustible |
 | `GET /comunas/{comuna}/historial?combustible=93` | Mínimo, promedio y máximo por día en la comuna |
@@ -76,6 +77,16 @@ Endpoints:
 Combustibles: `93`, `95`, `97`, `DI` (diésel), `KE` (kerosene), `GLP`, `GNC`.
 Atención: `asistido` o `autoservicio`. Solo se muestran las estaciones de la
 fuente más reciente (CNE o Bencina en Línea), para no repetir bencineras.
+
+## Publicación (Render)
+
+El archivo `render.yaml` publica la API y el mapa en [Render](https://render.com)
+con el plan gratuito. En cada deploy se instala todo y se reconstruye la base
+desde `data/raw/`; como GitHub Actions hace commit de cada descarga, Render
+redepliega solo y los datos quedan al día.
+
+En el plan gratuito el servicio se duerme tras 15 minutos sin visitas y la
+primera visita después tarda alrededor de un minuto en despertar.
 
 ## Ingesta automática (GitHub Actions)
 
