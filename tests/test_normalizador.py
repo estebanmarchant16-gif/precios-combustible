@@ -1,6 +1,7 @@
 """Tests del normalizador. No usan internet: trabajan sobre archivos de
 muestra pequeños en tests/fixtures/ y una base SQLite temporal."""
 
+import gzip
 import json
 import shutil
 from pathlib import Path
@@ -124,3 +125,11 @@ def test_fecha_desde_nombre_de_archivo_antiguo_y_nuevo():
     # Los primeros archivos no tenían la fuente en el nombre.
     assert n.momento_desde_nombre(Path("estaciones_2026-12-17_0148.json")) == "2026-12-17T01:48:00+00:00"
     assert n.momento_desde_nombre(Path("estaciones_cne_2026-12-17_0203.json")) == "2026-12-17T02:03:00+00:00"
+
+
+def test_lee_archivos_comprimidos_con_gzip(bd, tmp_path):
+    # La ingesta guarda los crudos como .json.gz desde el hito 3.
+    ruta = tmp_path / "estaciones_cne_2026-12-17_0200.json.gz"
+    ruta.write_bytes(gzip.compress((FIXTURES / "cne_muestra.json").read_bytes()))
+    assert n.archivos_pendientes(bd, tmp_path) == [ruta]
+    assert n.procesar_archivo(bd, ruta)["precios_nuevos"] == 3

@@ -8,10 +8,11 @@ Qué hace este script:
   2. Si la CNE falla (sin credenciales, error de login, caída, etc.), usa
      como RESPALDO la API pública de Bencina en Línea, que no pide token.
   3. Revisa que la respuesta sea válida (JSON con una lista de estaciones).
-  4. Guarda la respuesta CRUDA, sin modificarla, en data/raw/. El nombre
-     del archivo dice de qué fuente vino y la fecha/hora en UTC, por ejemplo:
-         estaciones_cne_2026-12-17_0145.json
-         estaciones_bencinaenlinea_2026-12-17_0145.json
+  4. Guarda la respuesta CRUDA, sin modificarla, en data/raw/, comprimida
+     con gzip (pesa unas 15 veces menos). El nombre del archivo dice de qué
+     fuente vino y la fecha/hora en UTC, por ejemplo:
+         estaciones_cne_2026-12-17_0145.json.gz
+         estaciones_bencinaenlinea_2026-12-17_0145.json.gz
 
 ¿Por qué guardar la respuesta cruda y no las filas ya limpias?
   Si más adelante el normalizador tiene un error, se puede volver a procesar
@@ -26,6 +27,7 @@ Uso:
     python src/ingesta.py
 """
 
+import gzip
 import json
 import os
 import sys
@@ -185,15 +187,21 @@ FUENTES = [
 
 
 def guardar(contenido: bytes, fuente: str, momento: datetime) -> Path:
-    """Guarda los bytes tal cual llegaron, en un archivo con marca de tiempo.
+    """Guarda los bytes tal cual llegaron (comprimidos con gzip), en un
+    archivo con marca de tiempo.
+
+    Se comprime porque GitHub Actions guarda cada descarga en el repo: sin
+    comprimir serían ~3 MB por vez; con gzip, ~200 KB. Se puede abrir con
+    cualquier descompresor (7-Zip, gzip) o con gzip.open() en Python.
 
     El nombre usa hora UTC para evitar confusiones con el cambio de horario
     de verano en Chile, e incluye la fuente porque cada API tiene su propio
     formato y el normalizador necesita saber cuál está leyendo.
     """
     CARPETA_RAW.mkdir(parents=True, exist_ok=True)
-    ruta = CARPETA_RAW / f"estaciones_{fuente}_{momento:%Y-%m-%d_%H%M}.json"
-    ruta.write_bytes(contenido)
+    ruta = CARPETA_RAW / f"estaciones_{fuente}_{momento:%Y-%m-%d_%H%M}.json.gz"
+    # mtime=0 hace que el mismo contenido produzca exactamente el mismo archivo.
+    ruta.write_bytes(gzip.compress(contenido, compresslevel=9, mtime=0))
     return ruta
 
 
