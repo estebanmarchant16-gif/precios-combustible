@@ -2,6 +2,10 @@
 
 Histórico de precios de combustible por estación en Chile, con API y mapa.
 
+**Pruébalo en línea:** [precios-combustible.onrender.com](https://precios-combustible.onrender.com) · [documentación de la API](https://precios-combustible.onrender.com/docs)
+
+> Está en el plan gratuito de Render: si nadie lo visita en 15 minutos se duerme, y la primera carga tarda alrededor de un minuto.
+
 ## Estado
 
 - [x] Hito 1: ingesta de la respuesta cruda
