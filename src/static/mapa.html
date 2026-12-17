@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Precios de combustible en Chile</title>
+  <!-- Leaflet: librería de mapas. "integrity" asegura que el archivo no fue alterado. -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2328; }
+    .app { display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
+    aside { display: flex; flex-direction: column; border-right: 1px solid #d0d7de; min-height: 0; }
+    header { padding: 14px 16px 10px; border-bottom: 1px solid #d0d7de; }
+    h1 { font-size: 17px; margin: 0 0 10px; }
+    .controles { display: flex; gap: 8px; flex-wrap: wrap; }
+    select, button { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid #d0d7de;
+                     border-radius: 6px; background: #fff; cursor: pointer; }
+    #estado { font-size: 13px; color: #59636e; margin-top: 8px; min-height: 1.2em; }
+    #lista { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+    #lista li { padding: 10px 16px; border-bottom: 1px solid #eef0f2; cursor: pointer;
+                display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; }
+    #lista li:hover { background: #f6f8fa; }
+    .nombre { font-weight: 600; font-size: 14px; }
+    .precio { font-weight: 700; font-size: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+    .detalle { font-size: 12px; color: #59636e; }
+    .antiguo { color: #9a6700; font-size: 12px; grid-column: 1 / -1; }
+    footer { padding: 8px 16px; font-size: 11px; color: #59636e; border-top: 1px solid #d0d7de; }
+    #mapa { height: 100%; }
+    .leyenda { background: #fff; padding: 8px 10px; border-radius: 6px; font-size: 12px;
+               box-shadow: 0 1px 4px rgba(0,0,0,.25); line-height: 1.6; }
+    .punto { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
+    /* En pantallas angostas (celular): mapa arriba, lista abajo. */
+    @media (max-width: 720px) {
+      .app { grid-template-columns: 1fr; grid-template-rows: 55vh 45vh; }
+      aside { order: 2; border-right: 0; border-top: 1px solid #d0d7de; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <header>
+      <h1>Precios de combustible</h1>
+      <div class="controles">
+        <select id="combustible" aria-label="Combustible">
+          <option value="93">Gasolina 93</option>
+          <option value="95">Gasolina 95</option>
+          <option value="97">Gasolina 97</option>
+          <option value="DI">Diésel</option>
+          <option value="KE">Kerosene</option>
+          <option value="GLP">GLP vehicular</option>
+          <option value="GNC">GNC</option>
+        </select>
+        <select id="atencion" aria-label="Tipo de atención">
+          <option value="">Cualquier atención</option>
+          <option value="asistido">Asistido</option>
+          <option value="autoservicio">Autoservicio</option>
+        </select>
+        <button id="ubicarme" type="button">📍 Mi ubicación</button>
+      </div>
+      <div id="estado"></div>
+    </header>
+    <ul id="lista"></ul>
+    <footer>
+      Fuente: <strong>Comisión Nacional de Energía (CNE)</strong>, vía api.cne.cl y bencinaenlinea.cl.
+      Los precios son los informados por cada estación y pueden no estar al día.
+    </footer>
+  </aside>
+  <div id="mapa"></div>
+</div>
+
+<script>
+// --- Configuración -----------------------------------------------------------
+const CENTRO_INICIAL = [-33.4489, -70.6693]; // Santiago, si no hay geolocalización
+// Un precio informado hace más de 14 días se marca como antiguo. En Chile
+// los precios se ajustan cada semana, pero muchas estaciones no vuelven a
+// informar si no cambian: con 3 días se marcaba el 92% de los precios; con
+// 14 días, ~19% (dos ciclos semanales sin informar).
+const DIAS_ANTIGUO = 14;
+const RADIO_MAXIMO_KM = 50; // la API acepta hasta 50 km
+const MAX_ESTACIONES = 200;
+
+const formatoPesos = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
+const formatoFecha = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short", year: "numeric" });
+
+// --- Mapa --------------------------------------------------------------------
+const mapa = L.map("mapa").setView(CENTRO_INICIAL, 13);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Precios: CNE',
+}).addTo(mapa);
+const capaEstaciones = L.layerGroup().addTo(mapa);
+const marcadores = {}; // id de estación -> marcador, para abrirlo desde la lista
+
+// Leyenda de colores.
+const leyenda = L.control({ position: "bottomright" });
+leyenda.onAdd = () => {
+  const div = L.DomUtil.create("div", "leyenda");
+  div.innerHTML =
+    '<span class="punto" style="background:#1a7f37"></span>Más barato<br>' +
+    '<span class="punto" style="background:#d29922"></span>Medio<br>' +
+    '<span class="punto" style="background:#cf222e"></span>Más caro<br>' +
+    '<span class="punto" style="background:#fff;border:2px dashed #8c959f"></span>Precio antiguo';
+  return div;
+};
+leyenda.addTo(mapa);
+
+// --- Utilidades --------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+
+// Escapa texto antes de ponerlo en HTML (los datos vienen de afuera).
+function escapar(texto) {
+  const div = document.createElement("div");
+  div.textContent = texto ?? "";
+  return div.innerHTML;
+}
+
+// "2026-12-10 09:00:00" o "2026-12-10" -> Date
+function leerFecha(texto) {
+  if (!texto) return null;
+  const fecha = new Date(texto.replace(" ", "T"));
+  return isNaN(fecha) ? null : fecha;
+}
+
+function diasDesde(fecha) {
+  return fecha ? (Date.now() - fecha.getTime()) / 86400000 : Infinity;
+}
+
+// Color de verde (0) a rojo (1), pasando por amarillo.
+function colorPorPosicion(t) {
+  const colores = [[26, 127, 55], [210, 153, 34], [207, 34, 46]];
+  const tramo = t < 0.5 ? 0 : 1;
+  const local = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+  const [a, b] = [colores[tramo], colores[tramo + 1]];
+  const mezcla = a.map((v, i) => Math.round(v + (b[i] - v) * local));
+  return `rgb(${mezcla.join(",")})`;
+}
+
+// Radio que cubre la vista actual del mapa (desde el centro a la esquina).
+function radioVisibleKm() {
+  const limites = mapa.getBounds();
+  const km = mapa.getCenter().distanceTo(limites.getNorthEast()) / 1000;
+  return Math.min(Math.max(km, 1), RADIO_MAXIMO_KM);
+}
+
+// --- Carga de datos ----------------------------------------------------------
+let consultaActual = 0;
+
+async function cargar() {
+  const id = ++consultaActual; // si llega una respuesta vieja, se ignora
+  const centro = mapa.getCenter();
+  const parametros = new URLSearchParams({
+    lat: centro.lat.toFixed(5),
+    lon: centro.lng.toFixed(5),
+    radio_km: radioVisibleKm().toFixed(1),
+    combustible: $("combustible").value,
+    limite: MAX_ESTACIONES,
+  });
+  if ($("atencion").value) parametros.set("atencion", $("atencion").value);
+
+  $("estado").textContent = "Cargando…";
+  try {
+    const respuesta = await fetch(`/estaciones/cercanas?${parametros}`);
+    if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
+    const datos = await respuesta.json();
+    if (id !== consultaActual) return;
+    dibujar(datos);
+  } catch (error) {
+    if (id === consultaActual) $("estado").textContent = `No se pudieron cargar los precios (${error.message}).`;
+  }
+}
+
+function dibujar(datos) {
+  capaEstaciones.clearLayers();
+  $("lista").innerHTML = "";
+  for (const k in marcadores) delete marcadores[k];
+
+  // Para cada estación tomamos su precio más bajo del combustible elegido
+  // (si tiene asistido y autoservicio, el más barato de los dos).
+  const estaciones = datos.estaciones.map((e) => {
+    const mejor = e.precios.reduce((a, b) => (b.precio < a.precio ? b : a));
+    const fecha = leerFecha(mejor.informado_en);
+    return { ...e, mejor, fecha, antiguo: diasDesde(fecha) > DIAS_ANTIGUO };
+  });
+
+  if (estaciones.length === 0) {
+    $("estado").textContent = "No hay estaciones con este combustible en la zona visible.";
+    return;
+  }
+
+  // El color se calcula entre el mínimo y el máximo de lo que se ve.
+  const precios = estaciones.map((e) => e.mejor.precio);
+  const minimo = Math.min(...precios), maximo = Math.max(...precios);
+  const extra = datos.total > estaciones.length ? ` (las ${estaciones.length} más baratas)` : "";
+  $("estado").textContent =
+    `${datos.total} estaciones en la zona${extra}. Desde ${formatoPesos.format(minimo)} hasta ${formatoPesos.format(maximo)}.`;
+
+  for (const e of estaciones) {
+    const t = maximo > minimo ? (e.mejor.precio - minimo) / (maximo - minimo) : 0;
+    const color = colorPorPosicion(t);
+    const nombre = escapar(e.marca || e.razon_social || "Estación");
+    const fechaTexto = e.fecha ? formatoFecha.format(e.fecha) : "fecha desconocida";
+    const unidad = e.mejor.unidad === "$/m3" ? "/m³" : "/L";
+
+    // Precio antiguo: círculo blanco con borde punteado, en vez de relleno de color.
+    const marcador = L.circleMarker([e.latitud, e.longitud], {
+      radius: 9,
+      color: e.antiguo ? "#8c959f" : "#fff",
+      weight: 2,
+      dashArray: e.antiguo ? "3 3" : null,
+      fillColor: e.antiguo ? "#fff" : color,
+      fillOpacity: 0.95,
+    });
+    const filasPrecios = e.precios
+      .map((p) => `${p.atencion}: <strong>${formatoPesos.format(p.precio)}</strong>${unidad}`)
+      .join("<br>");
+    marcador.bindPopup(
+      `<strong>${nombre}</strong><br>${escapar(e.direccion)}, ${escapar(e.comuna)}<br>` +
+      `${filasPrecios}<br><small>Informado el ${fechaTexto}` +
+      `${e.antiguo ? " ⚠️ puede no estar al día" : ""} · a ${e.distancia_km} km</small>`
+    );
+    marcador.addTo(capaEstaciones);
+    marcadores[e.id] = marcador;
+
+    const item = document.createElement("li");
+    item.innerHTML =
+      `<span class="nombre">${nombre}</span>` +
+      `<span class="precio" style="color:${e.antiguo ? "#59636e" : color}">${formatoPesos.format(e.mejor.precio)}</span>` +
+      `<span class="detalle">${escapar(e.direccion)}, ${escapar(e.comuna)}</span>` +
+      `<span class="detalle" style="text-align:right">${e.mejor.atencion}</span>` +
+      (e.antiguo
+        ? `<span class="antiguo">⚠️ Precio informado el ${fechaTexto}, puede no estar al día</span>`
+        : `<span class="detalle">Informado el ${fechaTexto} · a ${e.distancia_km} km</span>`);
+    item.addEventListener("click", () => {
+      mapa.setView([e.latitud, e.longitud], Math.max(mapa.getZoom(), 15));
+      marcador.openPopup();
+    });
+    $("lista").appendChild(item);
+  }
+}
+
+// --- Eventos -----------------------------------------------------------------
+// Al mover el mapa se recarga, pero esperando a que el usuario termine.
+let espera;
+mapa.on("moveend", () => {
+  clearTimeout(espera);
+  espera = setTimeout(cargar, 300);
+});
+$("combustible").addEventListener("change", cargar);
+$("atencion").addEventListener("change", cargar);
+
+function ubicarme() {
+  if (!navigator.geolocation) return;
+  $("estado").textContent = "Buscando tu ubicación…";
+  navigator.geolocation.getCurrentPosition(
+    (pos) => mapa.setView([pos.coords.latitude, pos.coords.longitude], 14),
+    () => { $("estado").textContent = "No se pudo obtener tu ubicación; mostrando Santiago."; cargar(); },
+    { timeout: 8000 }
+  );
+}
+$("ubicarme").addEventListener("click", ubicarme);
+
+// Al abrir: cargar Santiago y pedir la ubicación (si la acepta, se recentra).
+cargar();
+ubicarme();
+</script>
+</body>
+</html>
