@@ -10,7 +10,8 @@ Uso:
     # y abrir http://127.0.0.1:8000/docs
 
 Endpoints:
-    GET /                                   información y fuente de los datos
+    GET /                                   redirige al mapa
+    GET /info                               información y fuente de los datos
     GET /mapa                               mapa interactivo (hito 5)
     GET /estaciones/cercanas                estaciones cerca de un punto
     GET /comunas/{comuna}/precios           precios en una comuna
@@ -28,7 +29,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 
 RAIZ_REPO = Path(__file__).resolve().parent.parent
 
@@ -157,7 +158,13 @@ def precios_actuales(bd, ids: list[str], combustible=None, atencion=None) -> dic
 # --- Endpoints ---------------------------------------------------------------
 
 
-@app.get("/", summary="Información de la API")
+@app.get("/", include_in_schema=False)
+def raiz():
+    """Quien abre el link principal llega directo al mapa."""
+    return RedirectResponse("/mapa")
+
+
+@app.get("/info", summary="Información de la API")
 def inicio(bd: sqlite3.Connection = Depends(obtener_bd)):
     ultima = bd.execute(
         "SELECT archivo, fuente, observado_en FROM ingestas ORDER BY observado_en DESC LIMIT 1"
