@@ -1,0 +1,42 @@
+[
+  {
+    "codigo": "aa0000001",
+    "razon_social": "Estación de Prueba Uno SpA",
+    "distribuidor": {"marca": "MARCA A"},
+    "ubicacion": {"nombre_region": "Metropolitana", "nombre_comuna": "Santiago",
+                  "direccion": "Calle Falsa 123", "latitud": "-33.45", "longitud": "-70.66"},
+    "precios": {
+      "93":  {"unidad_cobro": "$/L", "precio": "1556.000", "fecha_actualizacion": "2026-12-10", "hora_actualizacion": "08:00:00", "tipo_atencion": "Asistido"},
+      "A93": {"unidad_cobro": "$/L", "precio": "1530.000", "fecha_actualizacion": "2026-12-10", "hora_actualizacion": "08:00:00", "tipo_atencion": "Autoservicio"},
+      "DI":  {"unidad_cobro": "$/L", "precio": "99999.999", "fecha_actualizacion": "2026-12-10", "hora_actualizacion": "08:00:00", "tipo_atencion": "Asistido"},
+      "97":  {"unidad_cobro": "$/L", "precio": null, "fecha_actualizacion": "2026-12-10", "hora_actualizacion": "08:00:00", "tipo_atencion": "Asistido"},
+      "XYZ": {"unidad_cobro": "$/L", "precio": "1500.000", "fecha_actualizacion": "2026-12-10", "hora_actualizacion": "08:00:00", "tipo_atencion": "Asistido"}
+    }
+  },
+  {
+    "codigo": "aa0000002",
+    "razon_social": "Estación de Prueba Dos SpA",
+    "distribuidor": {"marca": "MARCA B"},
+    "ubicacion": {"nombre_region": "Valparaíso", "nombre_comuna": "Los Andes",
+                  "direccion": "Camino 456", "latitud": "-32,873774", "longitud": "-71,2423"},
+    "precios": {
+      "GLP": {"unidad_cobro": "$/m3", "precio": "625.000", "fecha_actualizacion": "2026-10-20", "hora_actualizacion": "11:30:26", "tipo_atencion": "Asistido"},
+      "95":  {"unidad_cobro": "$/L", "precio": "0", "fecha_actualizacion": "2026-10-20", "hora_actualizacion": "11:30:26", "tipo_atencion": "Asistido"}
+    }
+  },
+  {
+    "codigo": "aa0000003",
+    "razon_social": "Estación Fuera de Chile",
+    "distribuidor": {"marca": "MARCA C"},
+    "ubicacion": {"nombre_region": "?", "nombre_comuna": "?",
+                  "direccion": "Sin dirección", "latitud": "40.41", "longitud": "-3.70"},
+    "precios": null
+  },
+  {
+    "codigo": "aa0000001",
+    "razon_social": "Estación repetida",
+    "distribuidor": {"marca": "MARCA A"},
+    "ubicacion": {"latitud": "-33.45", "longitud": "-70.66"},
+    "precios": null
+  }
+]
