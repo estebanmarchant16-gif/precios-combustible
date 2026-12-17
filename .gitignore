@@ -224,3 +224,6 @@ __marimo__/
 
 # Base de datos local generada por el normalizador
 data/*.sqlite
+
+# Crudos sin comprimir (solo se suben los .json.gz)
+data/raw/*.json

@@ -1,0 +1,81 @@
+# Ingesta programada (hito 3).
+#
+# Dos veces al día descarga los precios, los guarda comprimidos en data/raw/
+# y hace commit al repo. Así se va armando el histórico sin tener el PC
+# prendido. También se puede correr a mano desde la pestaña "Actions".
+#
+# Necesita dos secrets del repo (Settings → Secrets and variables → Actions):
+#   CNE_EMAIL y CNE_PASSWORD
+# Si faltan, la ingesta usa Bencina en Línea como respaldo.
+
+name: Ingesta programada
+
+on:
+  schedule:
+    # Horas en UTC. En verano Chile es UTC-3 (08:05 y 20:05 hora chilena);
+    # en invierno UTC-4 (07:05 y 19:05). Se usa el minuto 5 porque GitHub
+    # se atrasa más en las horas en punto, cuando todos programan sus tareas.
+    - cron: "5 11 * * *"
+    - cron: "5 23 * * *"
+  workflow_dispatch: # botón "Run workflow" para correrlo a mano
+
+# Necesario para que el workflow pueda hacer commit y push al repo.
+permissions:
+  contents: write
+
+# Si una ejecución se cruza con otra, la segunda espera a que termine la primera.
+concurrency:
+  group: ingesta
+  cancel-in-progress: false
+
+jobs:
+  ingesta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el repo
+        uses: actions/checkout@v4
+
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements-dev.txt
+
+      - name: Correr los tests
+        run: pytest -q
+
+      - name: Descargar precios
+        env:
+          CNE_EMAIL: ${{ secrets.CNE_EMAIL }}
+          CNE_PASSWORD: ${{ secrets.CNE_PASSWORD }}
+        run: python src/ingesta.py
+
+      # La base SQLite no se guarda en el repo (es binaria y lo inflaría):
+      # se reconstruye desde todos los crudos. Este paso confirma que el
+      # crudo nuevo se puede procesar, y deja la base para descargar.
+      - name: Normalizar a SQLite
+        run: python src/normalizador.py
+
+      - name: Guardar la base como artefacto descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: precios-sqlite
+          path: data/precios.sqlite
+          retention-days: 7
+
+      - name: Commit del crudo nuevo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/raw/*.json.gz
+          if git diff --cached --quiet; then
+            echo "No hay archivos nuevos."
+            exit 0
+          fi
+          git commit -m "Ingesta automática $(date -u +'%Y-%m-%d %H:%M') UTC"
+          git push

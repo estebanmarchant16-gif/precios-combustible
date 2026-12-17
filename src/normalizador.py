@@ -16,6 +16,7 @@ Uso:
     python src/normalizador.py
 """
 
+import gzip
 import json
 import re
 import sqlite3
@@ -48,9 +49,9 @@ LONGITUD_MIN, LONGITUD_MAX = -110.0, -66.0
 # el mismo, así que lo quitamos y guardamos la atención aparte.
 COMBUSTIBLES = {"93", "95", "97", "DI", "KE", "GLP", "GNC"}
 
-# Nombre de archivo esperado: estaciones_<fuente>_AAAA-MM-DD_HHMM.json
-# (los primeros archivos no tenían la fuente en el nombre).
-PATRON_ARCHIVO = re.compile(r"estaciones_(?:(\w+?)_)?(\d{4}-\d{2}-\d{2}_\d{4})\.json$")
+# Nombre de archivo esperado: estaciones_<fuente>_AAAA-MM-DD_HHMM.json[.gz]
+# (los primeros archivos no tenían la fuente en el nombre ni venían comprimidos).
+PATRON_ARCHIVO = re.compile(r"estaciones_(?:(\w+?)_)?(\d{4}-\d{2}-\d{2}_\d{4})\.json(\.gz)?$")
 
 
 # --- Formato común -----------------------------------------------------------
@@ -245,7 +246,10 @@ def procesar_archivo(bd: sqlite3.Connection, ruta: Path) -> dict:
     Todo se hace en una transacción: si algo falla a la mitad, no queda
     nada a medias en la base.
     """
-    datos = json.loads(ruta.read_bytes())
+    contenido = ruta.read_bytes()
+    if ruta.suffix == ".gz":
+        contenido = gzip.decompress(contenido)
+    datos = json.loads(contenido)
     fuente = detectar_fuente(datos)
     observado_en = momento_desde_nombre(ruta)
     estaciones = leer_cne(datos) if fuente == "cne" else leer_bencina_en_linea(datos)
@@ -327,7 +331,10 @@ def procesar_archivo(bd: sqlite3.Connection, ruta: Path) -> dict:
 def archivos_pendientes(bd: sqlite3.Connection, carpeta: Path = CARPETA_RAW) -> list[Path]:
     """Archivos crudos aún no procesados, ordenados del más antiguo al más nuevo."""
     procesados = {fila[0] for fila in bd.execute("SELECT archivo FROM ingestas")}
-    archivos = [r for r in carpeta.glob("estaciones_*.json") if r.name not in procesados]
+    archivos = [
+        r for r in carpeta.glob("estaciones_*.json*")
+        if PATRON_ARCHIVO.search(r.name) and r.name not in procesados
+    ]
     return sorted(archivos, key=momento_desde_nombre)
 
 

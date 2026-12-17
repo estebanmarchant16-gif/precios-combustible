@@ -6,7 +6,7 @@ Histórico de precios de combustible por estación en Chile, con API y mapa.
 
 - [x] Hito 1: ingesta de la respuesta cruda
 - [x] Hito 2: normalizador y esquema ([docs/esquema.md](docs/esquema.md))
-- [ ] Hito 3: ingesta programada (GitHub Actions)
+- [x] Hito 3: ingesta programada (GitHub Actions)
 - [ ] Hito 4: API de consulta (FastAPI)
 - [ ] Hito 5: mapa
 - [ ] Hito 6: histórico visible
@@ -34,7 +34,7 @@ python src/ingesta.py
 Si todo sale bien, verás algo como:
 
 ```
-OK: <N> estaciones de 'cne' guardadas en data/raw/estaciones_cne_2026-12-17_0145.json (<tamaño> KB)
+OK: <N> estaciones de 'cne' guardadas en data/raw/estaciones_cne_2026-12-17_0145.json.gz (<tamaño> KB)
 ```
 
 Luego, para pasar los crudos a la base SQLite (`data/precios.sqlite`):
@@ -46,6 +46,22 @@ python src/normalizador.py
 Y para correr los tests: `pip install -r requirements-dev.txt` y luego `pytest`.
 
 La hora del nombre del archivo está en UTC, y el nombre indica la fuente usada (`cne` o `bencinaenlinea`).
+
+## Ingesta automática (GitHub Actions)
+
+El workflow `.github/workflows/ingesta.yml` corre todos los días a las 08:05 y
+20:05 (hora de Chile en verano): descarga los precios, guarda el crudo
+comprimido en `data/raw/` y hace commit. GitHub puede atrasarse algunos minutos.
+
+Para que use la API de la CNE hay que agregar dos *secrets* al repo, en
+**Settings → Secrets and variables → Actions → New repository secret**:
+
+- `CNE_EMAIL`
+- `CNE_PASSWORD`
+
+Para correrlo a mano: pestaña **Actions → Ingesta programada → Run workflow**.
+Cada ejecución deja la base `precios.sqlite` para descargar (en la página
+de la ejecución, sección *Artifacts*) durante 7 días.
 
 ## Fuente de datos
 
