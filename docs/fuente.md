@@ -1,3 +1,17 @@
+# Fuente principal: API oficial de la CNE (v4)
+
+1. Login: `POST https://api.cne.cl/api/login` con formulario (`email`, `password`). Devuelve `{"token": "..."}`.
+2. Estaciones: `GET https://api.cne.cl/api/v4/estaciones` con encabezado `Authorization: Bearer <token>`.
+
+Detalles a tener en cuenta (verificados en diciembre 2026):
+
+- Hay que enviar `Accept: application/json`; sin él, un login fallido redirige (302) a una página web.
+- Con token inválido o ausente, la API responde **código 200** con `{"status": "Authorization Token not found"}`. El script lo detecta y pasa al respaldo.
+- Límite informado por la API: 60 consultas por minuto (`X-RateLimit-Limit`).
+- Las credenciales van en `.env` (ver `.env.example`), nunca en el código.
+
+La documentación de abajo corresponde a la fuente de respaldo.
+
 # Fuente de datos: Bencina en Línea
 
 ## Endpoint
