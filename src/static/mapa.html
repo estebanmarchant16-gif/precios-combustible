@@ -30,6 +30,16 @@
     .antiguo { color: #9a6700; font-size: 12px; grid-column: 1 / -1; }
     footer { padding: 8px 16px; font-size: 11px; color: #59636e; border-top: 1px solid #d0d7de; }
     #mapa { height: 100%; }
+    /* Panel de historial (reemplaza a la lista mientras está abierto). */
+    #detalle { overflow-y: auto; flex: 1; padding: 12px 16px; }
+    #detalle h2 { font-size: 15px; margin: 10px 0 2px; }
+    #detalle h3 { font-size: 13px; margin: 18px 0 6px; color: #59636e; text-transform: uppercase; letter-spacing: .03em; }
+    .volver { border: 0; padding: 0; color: #0969da; background: none; }
+    .grafico svg { width: 100%; height: auto; display: block; }
+    .grafico text { font-size: 10px; fill: #59636e; }
+    .pocos { font-size: 13px; color: #59636e; background: #f6f8fa; border-radius: 6px; padding: 10px; }
+    .serie-leyenda { font-size: 12px; color: #59636e; margin-top: 4px; }
+    .boton-historial { margin-top: 6px; font-size: 12px; padding: 3px 8px; }
     .leyenda { background: #fff; padding: 8px 10px; border-radius: 6px; font-size: 12px;
                box-shadow: 0 1px 4px rgba(0,0,0,.25); line-height: 1.6; }
     .punto { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
@@ -65,6 +75,7 @@
       <div id="estado"></div>
     </header>
     <ul id="lista"></ul>
+    <section id="detalle" hidden></section>
     <footer>
       Fuente: <strong>Comisión Nacional de Energía (CNE)</strong>, vía api.cne.cl y bencinaenlinea.cl.
       Los precios son los informados por cada estación y pueden no estar al día.
@@ -95,6 +106,8 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 }).addTo(mapa);
 const capaEstaciones = L.layerGroup().addTo(mapa);
 const marcadores = {}; // id de estación -> marcador, para abrirlo desde la lista
+const estacionesPorId = {}; // id -> datos de la estación (para el panel de historial)
+let seleccionada = null; // estación con el popup abierto, para reabrirlo tras recargar
 
 // Leyenda de colores.
 const leyenda = L.control({ position: "bottomright" });
@@ -178,6 +191,7 @@ function dibujar(datos) {
   capaEstaciones.clearLayers();
   $("lista").innerHTML = "";
   for (const k in marcadores) delete marcadores[k];
+  for (const k in estacionesPorId) delete estacionesPorId[k];
 
   // Para cada estación tomamos su precio más bajo del combustible elegido
   // (si tiene asistido y autoservicio, el más barato de los dos).
@@ -221,10 +235,13 @@ function dibujar(datos) {
     marcador.bindPopup(
       `<strong>${nombre}</strong><br>${escapar(e.direccion)}, ${escapar(e.comuna)}<br>` +
       `${filasPrecios}<br><small>Informado el ${fechaTexto}` +
-      `${e.antiguo ? " ⚠️ puede no estar al día" : ""} · a ${e.distancia_km} km</small>`
+      `${e.antiguo ? " ⚠️ puede no estar al día" : ""} · a ${e.distancia_km} km</small><br>` +
+      `<button type="button" class="boton-historial" data-id="${escapar(e.id)}">📈 Ver historial</button>`
     );
+    marcador.on("click", () => { seleccionada = e.id; });
     marcador.addTo(capaEstaciones);
     marcadores[e.id] = marcador;
+    estacionesPorId[e.id] = e;
 
     const item = document.createElement("li");
     item.innerHTML =
@@ -236,12 +253,156 @@ function dibujar(datos) {
         ? `<span class="antiguo">⚠️ Precio informado el ${fechaTexto}, puede no estar al día</span>`
         : `<span class="detalle">Informado el ${fechaTexto} · a ${e.distancia_km} km</span>`);
     item.addEventListener("click", () => {
+      seleccionada = e.id;
       mapa.setView([e.latitud, e.longitud], Math.max(mapa.getZoom(), 15));
       marcador.openPopup();
+      mostrarHistorial(e.id);
     });
     $("lista").appendChild(item);
   }
+
+  // Mover el mapa recarga las estaciones y cierra los popups: si había una
+  // estación elegida que sigue visible, volvemos a abrir su popup.
+  if (seleccionada && marcadores[seleccionada]) {
+    marcadores[seleccionada].openPopup();
+  }
 }
+
+// --- Historial (hito 6) --------------------------------------------------------
+const NOMBRES_COMBUSTIBLE = { 93: "Gasolina 93", 95: "Gasolina 95", 97: "Gasolina 97",
+  DI: "Diésel", KE: "Kerosene", GLP: "GLP vehicular", GNC: "GNC" };
+
+// Gráfico de líneas en SVG, sin librerías. "series" es una lista de
+// { nombre, color, puntos: [{ x: Date, y: número }], escalon }. Con
+// escalon=true la línea se mantiene plana hasta el siguiente cambio
+// (así se comporta un precio: vale lo mismo hasta que cambia).
+function graficoSVG(series) {
+  const ancho = 300, alto = 150, margen = { izq: 46, der: 8, arr: 8, aba: 22 };
+  const todos = series.flatMap((s) => s.puntos);
+  const xs = todos.map((p) => p.x.getTime()), ys = todos.map((p) => p.y);
+  let [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+  let [y0, y1] = [Math.min(...ys), Math.max(...ys)];
+  if (x1 === x0) x1 = x0 + 86400000;
+  const holgura = Math.max((y1 - y0) * 0.1, 5);
+  y0 -= holgura; y1 += holgura;
+  const X = (x) => margen.izq + ((x - x0) / (x1 - x0)) * (ancho - margen.izq - margen.der);
+  const Y = (y) => alto - margen.aba - ((y - y0) / (y1 - y0)) * (alto - margen.arr - margen.aba);
+
+  const lineas = series.map((s) => {
+    const pts = [];
+    s.puntos.forEach((p, i) => {
+      if (s.escalon && i > 0) pts.push([X(p.x.getTime()), Y(s.puntos[i - 1].y)]);
+      pts.push([X(p.x.getTime()), Y(p.y)]);
+    });
+    const ruta = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
+    const puntos = s.puntos.map((p) =>
+      `<circle cx="${X(p.x.getTime()).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="2.5" fill="${s.color}">` +
+      `<title>${formatoFecha.format(p.x)}: ${formatoPesos.format(p.y)}</title></circle>`).join("");
+    return `<path d="${ruta}" fill="none" stroke="${s.color}" stroke-width="2"/>${puntos}`;
+  }).join("");
+
+  // Ejes: precio mínimo y máximo a la izquierda, fechas abajo.
+  const etiquetasY = [y0 + holgura, y1 - holgura].map((v) =>
+    `<text x="${margen.izq - 4}" y="${Y(v) + 3}" text-anchor="end">${formatoPesos.format(v)}</text>` +
+    `<line x1="${margen.izq}" x2="${ancho - margen.der}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eef0f2"/>`).join("");
+  const etiquetasX =
+    `<text x="${margen.izq}" y="${alto - 6}">${formatoFecha.format(new Date(x0))}</text>` +
+    `<text x="${ancho - margen.der}" y="${alto - 6}" text-anchor="end">${formatoFecha.format(new Date(x1))}</text>`;
+  return `<svg viewBox="0 0 ${ancho} ${alto}" role="img">${etiquetasY}${etiquetasX}${lineas}</svg>`;
+}
+
+const COLORES_ATENCION = { asistido: "#0969da", autoservicio: "#8250df" };
+
+let consultaHistorial = 0;
+
+async function mostrarHistorial(id) {
+  const e = estacionesPorId[id];
+  if (!e) { cerrarHistorial(); return; } // p. ej. no vende el combustible elegido
+  const consulta = ++consultaHistorial;
+  const combustible = $("combustible").value;
+  const nombreCombustible = NOMBRES_COMBUSTIBLE[combustible];
+  const panel = $("detalle");
+  $("lista").hidden = true;
+  panel.hidden = false;
+  panel.innerHTML =
+    `<button type="button" class="volver" id="volver">← Volver a la lista</button>` +
+    `<h2>${escapar(e.marca || e.razon_social || "Estación")}</h2>` +
+    `<div class="detalle">${escapar(e.direccion)}, ${escapar(e.comuna)}</div>` +
+    `<h3>${nombreCombustible} en esta estación</h3><div class="grafico" id="grafico-estacion">Cargando…</div>` +
+    `<h3>${nombreCombustible} en ${escapar(e.comuna)}</h3><div class="grafico" id="grafico-comuna">Cargando…</div>`;
+  $("volver").addEventListener("click", cerrarHistorial);
+
+  const [estacion, comuna] = await Promise.all([
+    fetch(`/estaciones/${encodeURIComponent(id)}/historial?combustible=${combustible}`).then((r) => r.json()),
+    fetch(`/comunas/${encodeURIComponent(e.comuna)}/historial?combustible=${combustible}`).then((r) => r.json()),
+  ]).catch(() => [null, null]);
+  if (consulta !== consultaHistorial || panel.hidden) return; // el usuario ya cambió de estación
+
+  // --- Gráfico de la estación: una línea por tipo de atención.
+  const destinoEstacion = $("grafico-estacion");
+  if (!estacion) { destinoEstacion.textContent = "No se pudo cargar el historial."; }
+  else {
+    const porAtencion = {};
+    for (const h of estacion.historial) {
+      // Usamos la fecha en que la estación informó el precio; si falta,
+      // la fecha en que lo descargamos.
+      const x = leerFecha(h.informado_en) || leerFecha(h.observado_en);
+      (porAtencion[h.atencion] ||= []).push({ x, y: h.precio });
+    }
+    const series = Object.entries(porAtencion).map(([atencion, puntos]) => {
+      puntos.sort((a, b) => a.x - b.x);
+      // Extendemos la línea hasta hoy: el último precio sigue vigente.
+      puntos.push({ x: new Date(), y: puntos[puntos.length - 1].y });
+      return { nombre: atencion, color: COLORES_ATENCION[atencion], puntos, escalon: true };
+    });
+    const cambios = estacion.historial.length;
+    if (cambios === 0) {
+      destinoEstacion.innerHTML = `<div class="pocos">Esta estación no tiene precios registrados de ${nombreCombustible}.</div>`;
+    } else {
+      const aviso = cambios <= series.length
+        ? `<div class="pocos">Aún pocos datos: solo tenemos el precio actual. Cada vez que la estación lo cambie, aparecerá aquí.</div>`
+        : "";
+      destinoEstacion.innerHTML = graficoSVG(series) +
+        `<div class="serie-leyenda">${series.map((s) =>
+          `<span class="punto" style="background:${s.color}"></span>${s.nombre}`).join(" &nbsp; ")}</div>` + aviso;
+    }
+  }
+
+  // --- Gráfico de la comuna: mínimo, promedio y máximo por día.
+  const destinoComuna = $("grafico-comuna");
+  if (!comuna || !comuna.serie) { destinoComuna.textContent = "No se pudo cargar el historial de la comuna."; return; }
+  const serie = comuna.serie.map((p) => ({ ...p, x: leerFecha(p.dia) }));
+  const ultimo = serie[serie.length - 1];
+  if (serie.length < 2) {
+    destinoComuna.innerHTML = ultimo
+      ? `<div class="pocos">Aún pocos datos: hay ${serie.length} día registrado. El gráfico aparecerá desde el segundo día.<br><br>` +
+        `Hoy en ${escapar(comuna.comuna)} (${ultimo.estaciones} precios): mínimo <strong>${formatoPesos.format(ultimo.minimo)}</strong>, ` +
+        `promedio <strong>${formatoPesos.format(ultimo.promedio)}</strong>, máximo <strong>${formatoPesos.format(ultimo.maximo)}</strong>.</div>`
+      : `<div class="pocos">No hay datos de ${nombreCombustible} en esta comuna.</div>`;
+    return;
+  }
+  const lineas = [
+    { nombre: "máximo", color: "#cf222e", clave: "maximo" },
+    { nombre: "promedio", color: "#59636e", clave: "promedio" },
+    { nombre: "mínimo", color: "#1a7f37", clave: "minimo" },
+  ].map((l) => ({ ...l, puntos: serie.map((p) => ({ x: p.x, y: p[l.clave] })) }));
+  destinoComuna.innerHTML = graficoSVG(lineas) +
+    `<div class="serie-leyenda">${lineas.map((l) =>
+      `<span class="punto" style="background:${l.color}"></span>${l.nombre}`).join(" &nbsp; ")}</div>`;
+}
+
+function cerrarHistorial() {
+  $("detalle").hidden = true;
+  $("lista").hidden = false;
+}
+
+// Botón "Ver historial" dentro del popup del mapa.
+mapa.on("popupopen", (ev) => {
+  const boton = ev.popup.getElement().querySelector(".boton-historial");
+  if (boton) boton.addEventListener("click", () => mostrarHistorial(boton.dataset.id));
+});
+// Clic en una zona vacía del mapa: se olvida la estación elegida.
+mapa.on("click", () => { seleccionada = null; });
 
 // --- Eventos -----------------------------------------------------------------
 // Al mover el mapa se recarga, pero esperando a que el usuario termine.
@@ -250,7 +411,10 @@ mapa.on("moveend", () => {
   clearTimeout(espera);
   espera = setTimeout(cargar, 300);
 });
-$("combustible").addEventListener("change", cargar);
+$("combustible").addEventListener("change", async () => {
+  await cargar();
+  if (!$("detalle").hidden && seleccionada) mostrarHistorial(seleccionada);
+});
 $("atencion").addEventListener("change", cargar);
 
 function ubicarme() {
