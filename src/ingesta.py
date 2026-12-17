@@ -220,8 +220,12 @@ def main() -> int:
             continue  # Probamos con la siguiente fuente.
 
         ruta = guardar(contenido, nombre, momento)
-        tamano_kb = len(contenido) / 1024
-        print(f"OK: {cantidad} estaciones de '{nombre}' guardadas en {ruta} ({tamano_kb:.0f} KB)")
+        # Mostramos ambos tamaños: el de la respuesta original y el del
+        # archivo comprimido que realmente queda en el repo.
+        original_kb = len(contenido) / 1024
+        comprimido_kb = ruta.stat().st_size / 1024
+        print(f"OK: {cantidad} estaciones de '{nombre}' guardadas en {ruta} "
+              f"({comprimido_kb:.0f} KB comprimido, {original_kb:.0f} KB original)")
         return 0
 
     # Terminamos con código distinto de 0 para que GitHub Actions

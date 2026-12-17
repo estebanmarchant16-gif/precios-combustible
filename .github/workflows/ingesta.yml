@@ -34,10 +34,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Descargar el repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Instalar Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -62,7 +62,7 @@ jobs:
         run: python src/normalizador.py
 
       - name: Guardar la base como artefacto descargable
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: precios-sqlite
           path: data/precios.sqlite
